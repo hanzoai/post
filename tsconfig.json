@@ -15,7 +15,11 @@
     "skipLibCheck": true,
     "noEmit": true,
     "paths": {
-      "~/*": ["./src/*"]
+      "~/*": ["./src/*"],
+      "react-native": ["./node_modules/react-native-web/dist/cjs/index.js"],
+      "react-native/*": ["./node_modules/react-native-web/*"],
+      "react-native-svg": ["./node_modules/.pnpm/node_modules/react-native-svg/index.js"],
+      "react/jsx-dev-runtime": ["./scripts/jsx-dev-shim.ts"]
     }
   },
   "include": ["src", "server", "scripts", "e2e"]

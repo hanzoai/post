@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
+import { basePath } from '../src/base.ts'
 import { mount, stampRelease } from './base.ts'
 
 test('every asset address moves under /post, once', () => {
@@ -22,4 +23,14 @@ test('stampRelease writes hanzo-release meta tag once and ignores invalid values
   assert.equal(stampRelease(stamped, '999aaa').match(/hanzo-release/g)?.length, 1)
   assert.ok(stampRelease(stamped, '999aaa').includes('content="999aaa"'))
   assert.equal(stampRelease(html, 'bad "quote"'), html)
+})
+
+test('basePath resolves /post for hanzo.app/post and empty root for post.hanzo.ai', () => {
+  assert.equal(basePath('/'), '')
+  assert.equal(basePath('/compose'), '')
+  assert.equal(basePath('/accounts'), '')
+  assert.equal(basePath('/posts'), '')
+  assert.equal(basePath('/post'), '/post')
+  assert.equal(basePath('/post/'), '/post')
+  assert.equal(basePath('/post/accounts'), '/post')
 })

@@ -16,6 +16,7 @@ import {
   PenLine,
   Radio,
   ScrollText,
+  Zap,
   type LucideIcon,
 } from 'lucide-react'
 import { Box, Text, XStack, YStack } from '@hanzo/ui'
@@ -34,6 +35,7 @@ const ICONS: Record<(typeof SCREENS)[number]['path'], LucideIcon> = {
   '/compose': PenLine,
   '/posts': ScrollText,
   '/calendar': CalendarDays,
+  '/flows': Zap,
   '/accounts': Radio,
   '/settings': KeyRound,
   '/analytics': BarChart3,

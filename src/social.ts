@@ -47,13 +47,46 @@ export interface Account {
    *  bluesky, mastodon, pinterest, reddit, telegram-bot or discord-webhook. */
   provider: string
   handle: string
+  /** Optional display name on the network. */
+  name?: string
   /** The platform id the sealed credential is kept under. Absent for a handle
    *  typed in by hand, which has no consent behind it and cannot be posted to. */
   externalId?: string
+  /** Optional team-member or brand group id (/v1/channel/groups). */
+  groupId?: string
+  /** Optional team-member or brand group name (e.g. "Antje Worring", "Zach Kelling", "Hanzo AI"). */
+  groupName?: string
+  disabled?: boolean
   /** connected, disconnected or error. Only a connected account is a target. */
   status: string
   createdAt: number
   updatedAt: number
+}
+
+/** One employee or brand group sharing channels inside an organization. */
+export interface ChannelGroup {
+  id: string
+  name: string
+  channels: number
+}
+
+/** One durable automation workflow stored in Hanzo Flows (/v1/flows). */
+export interface FlowWorkflow {
+  id: string
+  name: string
+  description?: string
+  schedule?: string
+  enabled: boolean
+  createdAt?: number
+  updatedAt?: number
+}
+
+/** Summary of triggering a native Hanzo Flow (/v1/flows/runs). */
+export interface FlowRunResult {
+  id: string
+  status: string
+  summary?: string
+  error?: string
 }
 
 /** Content on one channel, and where it got to. */
@@ -223,9 +256,76 @@ export function useNetworks(http: HttpClient | null): Read<Network[]> {
   return useRead(http, (h) => h.collection<Network>('data', { path: '/v1/social/providers' }), [])
 }
 
-/** The org's publish targets: GET /v1/social/accounts. */
+/** The org's publish targets: prefers /v1/channel (with group ownership) and falls back to /v1/social/accounts. */
 export function useAccounts(http: HttpClient | null): Read<Account[]> {
-  return useRead(http, (h) => h.collection<Account>('data', { path: '/v1/social/accounts' }), [])
+  return useRead(
+    http,
+    async (h) => {
+      try {
+        return await h.collection<Account>('data', { path: '/v1/channel' })
+      } catch {
+        return await h.collection<Account>('data', { path: '/v1/social/accounts' })
+      }
+    },
+    [],
+  )
+}
+
+/** Member and brand channel groups in this org: GET /v1/channel/groups. */
+export function useChannelGroups(http: HttpClient | null): Read<ChannelGroup[]> {
+  return useRead(
+    http,
+    async (h) => {
+      try {
+        return await h.collection<ChannelGroup>('data', { path: '/v1/channel/groups' })
+      } catch {
+        return []
+      }
+    },
+    [],
+  )
+}
+
+/** Assign or clear the team-member or brand group for one channel: PUT /v1/channel/:id/group. */
+export function setChannelGroup(http: HttpClient, id: string, group: string): Promise<Account> {
+  return http.json<Account>({
+    method: 'PUT',
+    path: `/v1/channel/${encodeURIComponent(id)}/group`,
+    body: { group },
+  })
+}
+
+/** List native Flows configured for this org: GET /v1/flows. */
+export function useFlows(http: HttpClient | null): Read<FlowWorkflow[]> {
+  return useRead(
+    http,
+    async (h) => {
+      const res = await h.json<{ items?: FlowWorkflow[]; data?: FlowWorkflow[] }>({ path: '/v1/flows' })
+      return res.items ?? res.data ?? []
+    },
+    [],
+  )
+}
+
+/** Create one native hanzo.flow/v1 workflow: POST /v1/flows. */
+export function createFlow(
+  http: HttpClient,
+  input: { name: string; description?: string; schedule?: string; enabled?: boolean; data: Record<string, unknown> },
+): Promise<FlowWorkflow> {
+  return http.json<FlowWorkflow>({
+    method: 'POST',
+    path: '/v1/flows',
+    body: input,
+  })
+}
+
+/** Execute one native Flow immediately: POST /v1/flows/runs. */
+export function runFlow(http: HttpClient, workflow: string, input?: string): Promise<FlowRunResult> {
+  return http.json<FlowRunResult>({
+    method: 'POST',
+    path: '/v1/flows/runs',
+    body: input ? { workflow, input } : { workflow },
+  })
 }
 
 interface SettingsView {
@@ -382,12 +482,28 @@ export interface Draft {
   /** draft or scheduled. A post is never CREATED published — publishing is what
    *  the publish route and the scheduler do. */
   status: string
+  /** Optional member or brand group to fan out across via /v1/post. */
+  group?: string
+  /** Optional specific connected channel id to target via /v1/post. */
+  accountId?: string
 }
 
-/** Store a post: POST /v1/social/posts. A post scheduled for a time already
- *  past is published immediately, and the row that comes back says so. */
+/** Store a post: uses POST /v1/post when group or accountId is set, or /v1/social/posts otherwise. */
 export function write(http: HttpClient, draft: Draft): Promise<Post> {
-  return http.json<Post>({ method: 'POST', path: '/v1/social/posts', body: draft })
+  if (draft.group || draft.accountId) {
+    return http.json<Post>({ method: 'POST', path: '/v1/post', body: draft })
+  }
+  return http.json<Post>({
+    method: 'POST',
+    path: '/v1/social/posts',
+    body: {
+      content: draft.content,
+      channel: draft.channel,
+      media: draft.media,
+      scheduleAt: draft.scheduleAt,
+      status: draft.status,
+    },
+  })
 }
 
 /**
@@ -427,7 +543,7 @@ export function publish(http: HttpClient, id: string): Promise<Post> {
   })
 }
 
-/** Publish a Blog Post, Docs Article, Changelog, or Page to Hanzo CMS (cms.hanzo.ai). */
+/** Publish a Blog Post, Docs Article, or Page to Hanzo CMS (cms.hanzo.ai) and optionally fan out via /v1/content/publish. */
 export async function publishCmsDocument(
   http: HttpClient,
   input: {
@@ -436,8 +552,9 @@ export async function publishCmsDocument(
     collection: 'Post' | 'Article' | 'Page'
     category?: string
     status?: 'Draft' | 'Published'
+    distribute?: boolean
   },
-): Promise<{ slug: string; url: string }> {
+): Promise<{ slug: string; url: string; distributed?: string }> {
   const slug =
     input.title
       .toLowerCase()
@@ -452,25 +569,28 @@ export async function publishCmsDocument(
     category: input.category ?? 'blog',
     published_at: new Date().toISOString(),
   }
-  try {
-    await http.json({
-      method: 'POST',
-      path: `/v1/framework/cms/${encodeURIComponent(input.collection)}`,
-      body: payload,
-    })
-  } catch {
-    // Also record in social posts for unified calendar tracking
-    await write(http, {
-      content: `# ${input.title}\n\n${input.body}`,
-      channel: 'x',
-      media: [],
-      scheduleAt: 0,
-      status: 'draft',
-    }).catch(() => undefined)
+  await http.json({
+    method: 'POST',
+    path: `/v1/framework/cms/${encodeURIComponent(input.collection)}`,
+    body: payload,
+  })
+  let distributed: string | undefined
+  if (input.distribute) {
+    try {
+      const res = await http.json<{ status?: string }>({
+        method: 'POST',
+        path: '/v1/content/publish',
+        body: { doctype: input.collection, name: slug },
+      })
+      distributed = res?.status
+    } catch {
+      distributed = 'cms-only'
+    }
   }
   return {
     slug,
     url: `https://cms.hanzo.ai/${input.collection.toLowerCase()}s/${slug}`,
+    distributed,
   }
 }
 
@@ -525,11 +645,19 @@ export interface Connected {
 export function connect(
   http: HttpClient,
   provider: string,
-  how: { fields?: Record<string, string>; back?: string } = {},
+  how: { fields?: Record<string, string>; back?: string; group?: string } = {},
 ): Promise<Connected> {
   const body: Record<string, unknown> = {}
   if (how.fields) body.fields = how.fields
   if (how.back) body.return = how.back
+  const group = how.group?.trim()
+  if (group) {
+    return http.json<Connected>({
+      method: 'POST',
+      path: '/v1/channel/connect',
+      body: { provider, group, ...body },
+    })
+  }
   return http.json<Connected>({
     method: 'POST',
     path: `/v1/provider/${encodeURIComponent(provider)}/connect`,

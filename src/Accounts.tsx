@@ -35,12 +35,15 @@ import {
   dropAccount,
   forgetAudience,
   saveAudience,
+  setChannelGroup,
   useAccounts,
   useAudiences,
+  useChannelGroups,
   useConnections,
   useNetworks,
   why,
   type Account,
+  type ChannelGroup,
   type ConnectorField,
   type Network,
   type Standing,
@@ -74,6 +77,7 @@ function Rows({
   const http = useHttp()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
+  const [groupDraft, setGroupDraft] = useState<Record<string, string>>({})
   const choices = audiencesFor(provider)
 
   const run = async (go: () => Promise<unknown>) => {
@@ -102,11 +106,28 @@ function Rows({
     <YStack gap="$2">
       {rows.map((row) => {
         const kind = audiences[row.id]
+        const currentGroup = groupDraft[row.id] ?? row.groupName ?? ''
         return (
-          <XStack key={row.id} items="center" gap="$3" flexWrap="wrap">
-            <Text fontSize="$2" color="$ink" flex={1} minW={140} numberOfLines={1}>
+          <XStack key={row.id} items="center" gap="$2" flexWrap="wrap">
+            <Text fontSize="$2" color="$ink" flex={1} minW={120} numberOfLines={1}>
               {row.handle}
             </Text>
+            {row.groupName ? <Mark of="quiet" says={row.groupName} /> : null}
+            <input
+              aria-label={`Owner or group for ${row.handle || 'this account'}`}
+              value={currentGroup}
+              placeholder="Owner / group"
+              onChange={(e) => setGroupDraft({ ...groupDraft, [row.id]: e.target.value })}
+              style={{ ...field, maxWidth: 140 }}
+            />
+            {currentGroup !== (row.groupName ?? '') ? (
+              <Act
+                onPress={() => void run(() => setChannelGroup(http!, row.id, currentGroup.trim()))}
+                disabled={busy}
+              >
+                Save group
+              </Act>
+            ) : null}
             <select
               aria-label={`Kind of ${row.handle || 'this account'}`}
               value={kind ?? ''}
@@ -218,6 +239,7 @@ function One({
   catalog,
   rows,
   audiences,
+  connectGroup,
   again,
 }: {
   network: Network
@@ -226,6 +248,7 @@ function One({
   catalog: 'loading' | 'failed' | 'ready'
   rows: Account[]
   audiences: Record<string, Audience>
+  connectGroup: string
   again: () => void
 }) {
   const http = useHttp()
@@ -259,6 +282,7 @@ function One({
     try {
       const { authorizeUrl } = await connect(http, network.provider, {
         back: `${window.location.origin}${BASE}/accounts`,
+        group: connectGroup || undefined,
       })
       if (!authorizeUrl) {
         win?.close()
@@ -279,7 +303,7 @@ function One({
     setBusy(true)
     setFailed(null)
     try {
-      await connect(http, network.provider, { fields })
+      await connect(http, network.provider, { fields, group: connectGroup || undefined })
       setAdding(false)
       again()
     } catch (e) {
@@ -375,6 +399,7 @@ export function Accounts() {
   const networks = useNetworks(http)
   const accounts = useAccounts(http)
   const audiences = useAudiences(http)
+  const groups = useChannelGroups(http)
   const all = networks.it ?? []
   // The social list is still out. Holding the catalog read keeps "no answer
   // yet" distinct from "the registry came back without these ids".
@@ -384,12 +409,25 @@ export function Accounts() {
     networks.it === null && !networks.failed,
   )
   const [notice, setNotice] = useState<string | null>(null)
+  const [activeGroup, setActiveGroup] = useState('')
+  const [connectGroup, setConnectGroup] = useState('')
 
   const again = () => {
     accounts.again()
     connections.again()
     audiences.again()
+    groups.again()
   }
+
+  const groupNames = Array.from(
+    new Set([
+      ...(groups.it ?? []).map((g: ChannelGroup) => g.name).filter(Boolean),
+      ...(accounts.it ?? []).map((a) => a.groupName ?? '').filter(Boolean),
+    ]),
+  )
+  const visibleAccounts = activeGroup
+    ? (accounts.it ?? []).filter((a) => a.groupName === activeGroup)
+    : (accounts.it ?? [])
 
   // A consent came back: say how it went, and read everything again.
   useReturn((back: Return) => {
@@ -433,6 +471,28 @@ export function Accounts() {
         {audiences.failed ? <Failed what="which accounts are personal or company" why={audiences.failed} /> : null}
         {connections.failed ? <Failed what="the connections" why={connections.failed} /> : null}
 
+        <XStack gap="$2" items="center" flexWrap="wrap">
+          <input
+            aria-label="Member or brand group for new connections"
+            value={connectGroup}
+            onChange={(e) => setConnectGroup(e.target.value)}
+            placeholder="Group for new accounts (e.g. Antje Worring, Hanzo AI)"
+            style={{ ...field, flex: 1, minWidth: 220 }}
+          />
+          {groupNames.length > 0 ? (
+            <XStack gap="$1" flexWrap="wrap">
+              <Act onPress={() => setActiveGroup('')} loud={activeGroup === ''}>
+                All
+              </Act>
+              {groupNames.map((g) => (
+                <Act key={g} onPress={() => setActiveGroup(g)} loud={activeGroup === g}>
+                  {g}
+                </Act>
+              ))}
+            </XStack>
+          ) : null}
+        </XStack>
+
         <YStack gap="$3">
           {all.map((network) => {
             const row = (connections.it ?? []).find((c) => c.id === network.provider)
@@ -442,8 +502,9 @@ export function Accounts() {
                 network={network}
                 row={row}
                 catalog={catalogState(connections.it !== null, Boolean(connections.failed), row)}
-                rows={(accounts.it ?? []).filter((a) => a.provider === network.provider)}
+                rows={visibleAccounts.filter((a) => a.provider === network.provider)}
                 audiences={audiences.it ?? {}}
+                connectGroup={connectGroup}
                 again={again}
               />
             )

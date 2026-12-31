@@ -512,8 +512,10 @@ class CdpBrowser {
     const pageErrors: string[] = []
     const offException = this.on('Runtime.exceptionThrown', (params, sid) => {
       if (sid === sessionId) {
-        const details = params.exceptionDetails as { text?: string } | undefined
-        pageErrors.push(details?.text || 'Runtime exception')
+        const details = params.exceptionDetails as
+          | { text?: string; url?: string; lineNumber?: number; exception?: { description?: string } }
+          | undefined
+        pageErrors.push(details?.exception?.description || details?.text || 'Runtime exception')
       }
     })
 
@@ -798,8 +800,37 @@ test.before(async () => {
 
     if (path === '/v1/social/summary') return sendJson(res, SUMMARY)
     if (path === '/v1/social/providers') return sendJson(res, { data: NETWORKS })
-    if (path === '/v1/social/accounts') return sendJson(res, { data: ACCOUNTS })
+    if (path === '/v1/social/accounts' || path === '/v1/channel') return sendJson(res, { data: ACCOUNTS })
+    if (path === '/v1/channel/groups') return sendJson(res, { groups: [{ name: 'Founders', count: 2, accounts: ['acct_x', 'acct_li'] }] })
+    if (path.startsWith('/v1/channel/') && path.endsWith('/group') && req.method === 'PUT') {
+      return sendJson(res, { id: 'acct_x', group: 'Growth', ok: true })
+    }
     if (path === '/v1/social/credentials') return sendJson(res, { data: [] })
+    if (path === '/v1/flows' && req.method === 'GET') {
+      return sendJson(res, {
+        items: [
+          {
+            id: 'wf_cms_post',
+            name: 'cms-social-publish',
+            description: 'Publish CMS entry and fan out via Post',
+            enabled: true,
+            status: 'active',
+          },
+        ],
+      })
+    }
+    if (path === '/v1/flows' && req.method === 'POST') {
+      return sendJson(res, { id: 'wf_created', name: 'cms-publish-founders', enabled: true, status: 'active' }, 201)
+    }
+    if (path === '/v1/flows/runs' && req.method === 'POST') {
+      return sendJson(res, { id: 'run_e2e_1', workflow_id: 'wf_cms_post', status: 'completed', summary: 'completed' })
+    }
+    if (path === '/v1/post' && req.method === 'POST') {
+      return sendJson(res, { id: 'post_e2e_new', status: 'queued', content: 'Launch', channel: 'x' }, 201)
+    }
+    if (path === '/v1/content/publish' && req.method === 'POST') {
+      return sendJson(res, { doctype: 'Post', name: 'launch-post', status: 'published' })
+    }
     if (path === '/v1/settings/social-audiences') return sendJson(res, { config: {} })
     if (path === '/v1/social/posts') {
       const state = url.searchParams.get('status')
@@ -1072,6 +1103,50 @@ test('Analytics reports delivery percentage, per-network tallies, and platform r
       ),
     )
     assert.deepEqual(traffic.unserved, [])
+  } finally {
+    await page.close()
+  }
+})
+
+test('Flows screen lists native Hanzo Flows, creates CMS-to-Post workflow, and triggers a run', async () => {
+  resetTraffic()
+  const page = await browser.openPage(appOrigin, { signedIn: true })
+  try {
+    await page.openScreen('/flows', 'Flows')
+    await page.waitFor(
+      'window.__e2e.paneText().includes("cms-social-publish")',
+      'existing native Flow row',
+    )
+    assert.ok(traffic.asked.includes('GET /v1/flows'))
+
+    await page.evaluate('window.__e2e.clickButton("Run now")')
+    await page.waitFor(
+      'window.__e2e.paneText().includes("completed")',
+      'flow run completion status',
+    )
+    assert.ok(traffic.asked.includes('POST /v1/flows/runs'))
+
+    await page.evaluate('window.__e2e.clickButton("Create CMS + Post Flow")')
+    await page.waitFor(
+      'window.__e2e.paneText().includes("Created flow")',
+      'created flow banner',
+    )
+    assert.ok(traffic.asked.includes('POST /v1/flows'))
+  } finally {
+    await page.close()
+  }
+})
+
+test('Post app renders directly at root path (post.hanzo.ai style without /post prefix)', async () => {
+  resetTraffic()
+  const page = await browser.openPage(appOrigin, { signedIn: true })
+  try {
+    await page.gotoUrl(`${appOrigin}/flows`)
+    await page.waitFor(
+      'window.__e2e.hasHeading("Flows")',
+      'Flows heading loaded at root path /flows without /post prefix',
+    )
+    assert.equal(await page.evaluate<string>('window.location.pathname'), '/flows')
   } finally {
     await page.close()
   }

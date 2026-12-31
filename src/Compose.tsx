@@ -140,11 +140,16 @@ export function Compose() {
   const [outcome, setOutcome] = useState<Outcome[] | null>(null)
   const [cmsTitle, setCmsTitle] = useState('')
   const [cmsCollection, setCmsCollection] = useState<'Post' | 'Article' | 'Page'>('Post')
+  const [cmsDistribute, setCmsDistribute] = useState(true)
   const [cmsBusy, setCmsBusy] = useState(false)
   const [cmsResult, setCmsResult] = useState<string | null>(null)
+  const [targetGroup, setTargetGroup] = useState('')
 
   const when = fromField(at)
   const all = networks.it ?? []
+  const groupChoices = Array.from(
+    new Set((accounts.it ?? []).map((a) => a.groupName ?? '').filter(Boolean)),
+  )
 
   /** What this network will actually carry. */
   const words = (provider: string) => apart[provider] ?? shared
@@ -231,6 +236,7 @@ export function Compose() {
           media,
           scheduleAt: immediate ? 0 : when,
           status: immediate ? 'draft' : when ? 'scheduled' : 'draft',
+          ...(targetGroup ? { group: targetGroup } : {}),
         })
         if (immediate) {
           const sent = await publish(http, post.id)
@@ -268,8 +274,10 @@ export function Compose() {
         body,
         collection: cmsCollection,
         status: 'Published',
+        distribute: cmsDistribute,
       })
-      setCmsResult(`Published ${cmsCollection} "${title}" (${doc.slug}) to cms.hanzo.ai`)
+      const distNote = doc.distributed ? ` · channels: ${doc.distributed}` : ''
+      setCmsResult(`Published ${cmsCollection} "${title}" (${doc.slug}) to cms.hanzo.ai${distNote}`)
     } catch (e) {
       setCmsResult(`CMS publish failed: ${why(e)}`)
     } finally {
@@ -473,6 +481,31 @@ export function Compose() {
                     Leave it empty to keep this as a draft.
                   </Text>
                 )}
+                {groupChoices.length > 0 ? (
+                  <select
+                    aria-label="Target member or brand group"
+                    value={targetGroup}
+                    onChange={(e) => setTargetGroup(e.target.value)}
+                    style={{
+                      background: 'transparent',
+                      border: '1px solid var(--border)',
+                      borderRadius: 8,
+                      padding: '8px 12px',
+                      outline: 'none',
+                      color: 'inherit',
+                      font: 'inherit',
+                      fontSize: 13,
+                      colorScheme: 'dark light',
+                    }}
+                  >
+                    <option value="">All org accounts</option>
+                    {groupChoices.map((g) => (
+                      <option key={g} value={g}>
+                        Group: {g}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
               </XStack>
             </YStack>
 
@@ -554,6 +587,19 @@ export function Compose() {
                 <Act onPress={() => void sendCms()} disabled={cmsBusy || !shared.trim()}>
                   {cmsBusy ? 'Publishing…' : 'Publish to CMS'}
                 </Act>
+              </XStack>
+              <XStack items="center" gap="$2">
+                <input
+                  id="cms-distribute-toggle"
+                  type="checkbox"
+                  checked={cmsDistribute}
+                  onChange={(e) => setCmsDistribute(e.target.checked)}
+                />
+                <label htmlFor="cms-distribute-toggle">
+                  <Text fontSize="$1" color="$quiet">
+                    Auto-distribute to connected social channels (/v1/content/publish)
+                  </Text>
+                </label>
               </XStack>
               {cmsResult ? (
                 <Text fontSize="$1" color="$ink" fontWeight="500">

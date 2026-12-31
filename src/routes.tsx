@@ -7,6 +7,7 @@ import { Analytics } from '~/Analytics'
 import { Calendar } from '~/Calendar'
 import { Callback } from '~/callback'
 import { Compose } from '~/Compose'
+import { Flows } from '~/Flows'
 import { Frame } from '~/frame'
 import { Overview } from '~/Overview'
 import { Posts } from '~/Posts'
@@ -26,6 +27,7 @@ export const SCREENS = [
   { path: '/settings', label: 'Keys', element: <Credentials /> },
   { path: '/compose', label: 'Post', element: <Compose /> },
   { path: '/calendar', label: 'Schedule', element: <Calendar /> },
+  { path: '/flows', label: 'Flows', element: <Flows /> },
   { path: '/', label: 'Overview', element: <Overview /> },
   { path: '/posts', label: 'Posts', element: <Posts /> },
   { path: '/analytics', label: 'Analytics', element: <Analytics /> },

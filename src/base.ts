@@ -1,7 +1,11 @@
 /**
- * Where this app is mounted: hanzo.app/post. The router, the sign-in return
- * and every address the app hands to another window are built from it, so the
- * mount is stated once. `hanzo build --web --base /post` (and `scripts/base.ts`) writes the same prefix into the
- * built asset URLs.
+ * Where this app is mounted: `/post` on `hanzo.app/post`, or `/` on `post.hanzo.ai`.
+ * `hanzo build --web --base /post` writes `/post/assets/...` URLs alongside
+ * `dist/post/assets/...` so both apex `/` and `/post/` share the exact same
+ * static S3 bundle while React Router and IAM callbacks match the active path.
  */
-export const BASE = '/post'
+export function basePath(pathname = typeof window !== 'undefined' ? window.location.pathname : '/post'): string {
+  return pathname === '/post' || pathname.startsWith('/post/') ? '/post' : ''
+}
+
+export const BASE = basePath()
