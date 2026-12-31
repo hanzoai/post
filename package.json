@@ -4,8 +4,7 @@
   "private": true,
   "type": "module",
   "license": "Apache-2.0 OR MIT",
-  "description": "Hanzo Post — connect your social channels, then schedule and auto-publish. Served at hanzo.app/post.",
-  "packageManager": "pnpm@11.24.0",
+  "description": "Hanzo Post \u2014 connect your social channels, then schedule and auto-publish. Served at hanzo.app/post.",
   "engines": {
     "node": ">=22.18"
   },
@@ -14,30 +13,46 @@
     "build": "hanzo build --web --base /post",
     "typecheck": "tsc --noEmit --incremental false",
     "preview": "hanzo serve preview --port 3300",
-    "e2e": "node --no-warnings=ExperimentalWarning --test e2e/social.e2e.ts",
-    "start": "node --no-warnings=ExperimentalWarning server/http.ts",
-    "test": "node --no-warnings=ExperimentalWarning --test scripts/base.test.ts scripts/error-reporter.test.ts scripts/network.test.ts scripts/time.test.ts server/postiz.test.ts server/http.test.ts server/edge.test.ts server/catalog.test.ts server/audience.test.ts server/credentials.test.ts server/agent.test.ts server/connect.test.ts server/network.test.ts"
+    "e2e": "bun test e2e/social.e2e.ts",
+    "start": "bun server/http.ts",
+    "test": "bun test scripts/base.test.ts scripts/error-reporter.test.ts scripts/network.test.ts scripts/time.test.ts server/postiz.test.ts server/http.test.ts server/edge.test.ts server/catalog.test.ts server/audience.test.ts server/credentials.test.ts server/agent.test.ts server/connect.test.ts server/network.test.ts"
   },
   "dependencies": {
-    "@hanzo/ai": "catalog:",
-    "@hanzo/font": "catalog:",
-    "@hanzo/gui": "catalog:",
-    "@hanzo/iam": "catalog:",
-    "@hanzo/ui": "catalog:",
-    "@hanzogui/next-theme": "catalog:",
-    "lucide-react": "catalog:",
-    "next-themes": "catalog:",
-    "react": "catalog:",
-    "react-dom": "catalog:",
-    "react-hook-form": "catalog:",
-    "react-native-web": "catalog:",
-    "react-router": "catalog:"
+    "@hanzo/ai": "0.6.16",
+    "@hanzo/font": "1.9.3",
+    "@hanzo/gui": "8.3.5",
+    "@hanzo/iam": "0.21.18",
+    "@hanzo/ui": "8.27.12",
+    "@hanzogui/next-theme": "8.3.5",
+    "lucide-react": "^1.42.0",
+    "next-themes": "^0.4.6",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "react-hook-form": "^7.87.0",
+    "react-native-web": "^0.21.2",
+    "react-router": "^8.3.1"
   },
   "devDependencies": {
-    "@types/node": "catalog:",
-    "@types/react": "catalog:",
-    "@types/react-dom": "catalog:",
-    "esbuild": "catalog:",
-    "typescript": "catalog:"
-  }
+    "@types/node": "26.5.0",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "esbuild": "^0.27.7",
+    "typescript": "7.0.2"
+  },
+  "overrides": {
+    "@hanzo/gui": "8.3.5",
+    "@hanzogui/animations-css": "8.3.5",
+    "@hanzogui/config": "8.3.5",
+    "@hanzogui/core": "8.3.5",
+    "@hanzogui/lucide-icons-2": "8.3.5",
+    "@hanzogui/next-theme": "8.3.5",
+    "@hanzogui/telemetry": "8.3.5",
+    "@hanzogui/toast": "8.3.5",
+    "@hanzogui/web": "8.3.5",
+    "@react-native/normalize-colors": "0.87.1",
+    "react-is": "19.2.8"
+  },
+  "trustedDependencies": [
+    "esbuild"
+  ]
 }
