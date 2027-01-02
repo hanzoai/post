@@ -16,7 +16,7 @@ on:
 
 concurrency:
   group: cicd-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   cicd:
@@ -24,5 +24,7 @@ jobs:
       contents: write
       packages: write
       id-token: write
-    uses: hanzoai/ci/.github/workflows/build.yml@v2
+    uses: hanzoai/ci/.github/workflows/build.yml@3104f27d2e1379c44ebb93d4c03bca21d0b733ec
+    with:
+      class: ramfs
     secrets: inherit

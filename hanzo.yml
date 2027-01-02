@@ -37,6 +37,7 @@ images:
 
 site:
   slug: post
+  stream: true
   dir: dist
   base: /post
   on: [main]
